@@ -67,6 +67,20 @@ impl<K: Clone + Ord> LambdaModel<K> {
         }
         Ok(())
     }
+
+    fn peek_from(&self) -> Result<&SyntaxValue<K>> {
+        let node = self.peek().ok_or(Error::NoExpectation)?;
+        node.peek_from().ok_or(Error::NotALambda)
+    }
+    fn pop_from(&mut self) -> Result<SyntaxValue<K>> {
+        let node = self.peek_mut().ok_or(Error::NoExpectation)?;
+        node.pop_from().ok_or(Error::NotALambda)
+    }
+    fn push_from(&mut self, from: SyntaxValue<K>) -> Result<()> {
+        let node = self.peek_mut().ok_or(Error::NoExpectation)?;
+        node.push_from(from);
+        Ok(())
+    }
 }
 
 impl<K: Clone + Ord> Default for LambdaModel<K> {
@@ -80,6 +94,10 @@ mod lexicon {
     use super::*;
     use crate::lexicon::LexiconEntry;
     impl<K: Clone + Ord> LambdaModel<K> {
+        pub fn add_entry(&mut self, entry: ValidEntry<K>) -> Result<()> {
+            todo!()
+        }
+
         pub fn push_lexicon_lambda(&mut self, from: ValidEntry<K>, to: Node<K>) -> Result<bool> {
             // do not add projection if insertion fails due to being subset
 
@@ -151,65 +169,53 @@ mod lexicon {
 
         fn demand(&self) -> bool {
             match self.peek() {
-                Some(node) => match node {
-                    Node::Value { .. } => true,
-                    Node::Lambda { to, .. } => matches!(&**to, Node::Value { .. }),
-                    _ => false,
-                },
+                Some(node) => node.has_to(),
                 None => false,
             }
         }
 
-        fn receive(&mut self, token: K) -> super::super::super::error::Result<()> {
+        fn receive(mut self, token: K) -> super::super::super::error::Result<Self> {
             let from = SyntaxValue::from(token);
-            let to = self.pop_node()?;
-            self.push_lambda(from, to);
-            Ok(())
+            self.push_from(from);
+            Ok(self)
         }
 
         fn wonder(&self) -> Option<&SyntaxValue<K>> {
-            match self.peek() {
-                Some(Node::Lambda { from, .. }) => Some(from),
-                _ => None,
-            }
+            self.peek_from().ok()
         }
 
-        fn decide(&mut self, entry: LexiconEntry<K>) -> super::super::super::error::Result<()> {
-            let target = self.pop_node()?;
-            match target {
-                Node::Lambda {
-                    from: original_from,
-                    to,
-                } => match (original_from, entry) {
-                    (
-                        SyntaxValue::Features(from_fs),
-                        LexiconEntry::Functional {
-                            to: from,
-                            project: entry_project,
-                        },
-                    ) => {
-                        let mut from = ValidEntry::try_from(from)?;
-                        if let Some(ignore_fs) = entry_project {
-                            let onto_fs = from.get_features_right_mut();
-                            FeatureSet::project(&from_fs, onto_fs, &ignore_fs)
-                                .map_err(Error::Syntax)?;
-                        }
-                        self.push_lexicon_lambda(from, *to)?;
-                    }
-                    (SyntaxValue::Item(_), LexiconEntry::Lexical(from)) => {
-                        let from = ValidEntry::try_from(from)?;
-                        self.push_lexicon_lambda(from, *to)?;
-                    }
-                    _ => Err(Error::QueryAndEntryTypeMismatch)?,
+        fn decide(mut self, entry: LexiconEntry<K>) -> super::super::super::error::Result<Self> {
+            let swapped_out = self.pop_from()?;
+
+            let swapped_in = match (swapped_out, entry) {
+                (SyntaxValue::Item(_), LexiconEntry::Lexical(from)) => {
+                    ValidEntry::try_from(from)?
                 },
-                _ => Err(Error::ApplyEntryToNonLambda)?,
-            }
-            Ok(())
+                (
+                    SyntaxValue::Features(from_fs),
+                    LexiconEntry::Functional {
+                        to: from,
+                        project: entry_project,
+                    },
+                ) => {
+                    let mut from = ValidEntry::try_from(from)?;
+                    if let Some(ignore_fs) = entry_project {
+                        let onto_fs = from.get_features_right_mut();
+                        FeatureSet::project(&from_fs, onto_fs, &ignore_fs)
+                            .map_err(Error::Syntax)?;
+                    }
+                    from
+                },
+                _ => Err(Error::QueryAndEntryTypeMismatch)?
+            };
+
+            self.add_entry(swapped_in)?;
+            Ok(self)
         }
     }
 }
 
-impl<K: Display> Display for LambdaModel<K> {
+impl<K: Display + Clone> Display for LambdaModel<K> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let formatted = self
             .expects

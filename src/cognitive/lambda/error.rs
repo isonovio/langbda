@@ -5,7 +5,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Display, From)]
 pub enum Error {
     NoExpectation,
-    ApplyEntryToNonLambda,
+    NotALambda,
     #[from]
     Syntax(crate::syntax::Error),
     QueryAndEntryTypeMismatch,

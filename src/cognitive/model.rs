@@ -13,13 +13,13 @@ pub trait CognitiveModel<K>: Clone {
     fn demand(&self) -> bool;
 
     /// adds a new token to the cognitive model
-    fn receive(&mut self, token: K) -> Result<()>;
+    fn receive(self, token: K) -> Result<Self>;
 
     /// what does the cognitive model wants interpretation for
     fn wonder(&self) -> Option<&SyntaxValue<K>>;
 
     /// apply an entry as an interpretation to the result of wonder()
-    fn decide(&mut self, entry: LexiconEntry<K>) -> Result<()>;
+    fn decide(self, to: LexiconEntry<K>) -> Result<Self>;
 }
 
 #[cfg(test)]
@@ -41,16 +41,16 @@ pub mod naive_model {
         fn demand(&self) -> bool {
             true
         }
-        fn receive(&mut self, token: GlobalKey) -> Result<()> {
+        fn receive(self, token: GlobalKey) -> Result<Self> {
             println!("NaiveInterpreter: Adding token {token}");
-            Ok(())
+            Ok(self)
         }
         fn wonder(&self) -> Option<&SyntaxValue<GlobalKey>> {
             None
         }
-        fn decide(&mut self, entry: LexiconEntry<GlobalKey>) -> Result<()> {
-            println!("NaiveInterpreter: Applying entry {entry}");
-            Ok(())
+        fn decide(self, to: LexiconEntry<GlobalKey>) -> Result<Self> {
+            println!("NaiveInterpreter: Applying entry {to}");
+            Ok(self)
         }
     }
 }
